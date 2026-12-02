@@ -1,0 +1,434 @@
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["partialIndexes"]
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model activity_logs {
+  id            BigInt     @id @default(autoincrement())
+  showroom_id   BigInt?
+  actor_user_id BigInt?
+  action        String     @db.VarChar(150)
+  entity_type   String?    @db.VarChar(100)
+  entity_id     BigInt?
+  details       Json?
+  created_at    DateTime   @default(now()) @db.Timestamp(6)
+  users         users?     @relation(fields: [actor_user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  showrooms     showrooms? @relation(fields: [showroom_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+model auction_staff {
+  id                 BigInt           @id @default(autoincrement())
+  auction_id         BigInt
+  showroom_member_id BigInt
+  assigned_at        DateTime         @default(now()) @db.Timestamp(6)
+  auctions           auctions         @relation(fields: [auction_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  showroom_members   showroom_members @relation(fields: [showroom_member_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([auction_id, showroom_member_id])
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model auction_vehicles {
+  id                BigInt                 @id @default(autoincrement())
+  auction_id        BigInt
+  vehicle_id        BigInt
+  lot_number        Int
+  starting_price    Decimal                @db.Decimal(12, 2)
+  current_price     Decimal                @db.Decimal(12, 2)
+  minimum_increment Decimal                @default(100) @db.Decimal(12, 2)
+  status            auction_vehicle_status @default(WAITING)
+  offer_count       Int                    @default(0)
+  created_at        DateTime               @default(now()) @db.Timestamp(6)
+  auctions          auctions               @relation(fields: [auction_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  vehicles          vehicles               @relation(fields: [vehicle_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  bids              bids[]
+  price_changes     price_changes[]
+  sales             sales?
+  watchlists        watchlists[]
+
+  @@unique([auction_id, lot_number])
+  @@unique([auction_id, vehicle_id])
+  @@index([auction_id], map: "idx_auction_vehicles_auction")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model auctions {
+  id                   BigInt              @id @default(autoincrement())
+  showroom_id          BigInt              @unique(map: "one_live_auction_per_showroom", where: raw("(status = 'LIVE'::auction_status)"))
+  auction_name         String              @db.VarChar(200)
+  scheduled_start      DateTime            @db.Timestamp(6)
+  started_at           DateTime?           @db.Timestamp(6)
+  ended_at             DateTime?           @db.Timestamp(6)
+  end_reason           auction_end_reason?
+  end_reason_details   String?
+  deposit_amount       Decimal             @default(0) @db.Decimal(12, 2)
+  status               auction_status      @default(DRAFT)
+  active_controller_id BigInt?
+  created_at           DateTime            @default(now()) @db.Timestamp(6)
+  updated_at           DateTime            @default(now()) @db.Timestamp(6)
+  auction_staff        auction_staff[]
+  auction_vehicles     auction_vehicles[]
+  showroom_members     showroom_members?   @relation(fields: [active_controller_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  showrooms            showrooms           @relation(fields: [showroom_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  deposits             deposits[]
+
+  @@index([showroom_id], map: "idx_auctions_showroom")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model bank_accounts {
+  id                       BigInt     @id @default(autoincrement())
+  user_id                  BigInt?    @unique(map: "unique_default_user_bank", where: raw("((user_id IS NOT NULL) AND (is_default = true))"))
+  showroom_id              BigInt?    @unique(map: "unique_default_showroom_bank", where: raw("((showroom_id IS NOT NULL) AND (is_default = true))"))
+  account_holder_name      String     @db.VarChar(150)
+  bank_name                String?    @db.VarChar(150)
+  account_number_encrypted String
+  ifsc_code                String?    @db.VarChar(20)
+  upi_id                   String?    @db.VarChar(150)
+  is_default               Boolean    @default(false)
+  created_at               DateTime   @default(now()) @db.Timestamp(6)
+  showrooms                showrooms? @relation(fields: [showroom_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  users                    users?     @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model bids {
+  id                 BigInt           @id @default(autoincrement())
+  auction_vehicle_id BigInt
+  bidder_user_id     BigInt
+  bid_number         Int
+  offer_number       Int
+  amount             Decimal          @db.Decimal(12, 2)
+  created_at         DateTime         @default(now()) @db.Timestamp(6)
+  auction_vehicles   auction_vehicles @relation(fields: [auction_vehicle_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  users              users            @relation(fields: [bidder_user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  sales              sales?
+
+  @@unique([auction_vehicle_id, bid_number])
+  @@unique([id, auction_vehicle_id, bidder_user_id])
+  @@index([auction_vehicle_id, bid_number(sort: Desc)], map: "idx_bids_auction_vehicle")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model deposits {
+  id                   BigInt                 @id @default(autoincrement())
+  auction_id           BigInt
+  buyer_user_id        BigInt
+  amount               Decimal                @db.Decimal(12, 2)
+  payment_status       deposit_payment_status @default(PENDING)
+  refund_status        refund_status          @default(NOT_REQUIRED)
+  paid_at              DateTime?              @db.Timestamp(6)
+  refunded_at          DateTime?              @db.Timestamp(6)
+  created_at           DateTime               @default(now()) @db.Timestamp(6)
+  auctions             auctions               @relation(fields: [auction_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  users                users                  @relation(fields: [buyer_user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  payment_transactions payment_transactions[]
+
+  @@unique([auction_id, buyer_user_id])
+  @@index([buyer_user_id], map: "idx_deposits_buyer")
+}
+
+model notifications {
+  id         BigInt              @id @default(autoincrement())
+  user_id    BigInt
+  type       notification_type
+  message    String
+  channel    String              @default("WHATSAPP") @db.VarChar(30)
+  status     notification_status @default(PENDING)
+  sent_at    DateTime?           @db.Timestamp(6)
+  created_at DateTime            @default(now()) @db.Timestamp(6)
+  users      users               @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([user_id], map: "idx_notifications_user")
+}
+
+model otp_codes {
+  id         BigInt    @id @default(autoincrement())
+  user_id    BigInt?
+  phone      String    @db.VarChar(20)
+  code_hash  String
+  purpose    String    @db.VarChar(50)
+  expires_at DateTime  @db.Timestamp(6)
+  attempts   Int       @default(0)
+  used_at    DateTime? @db.Timestamp(6)
+  created_at DateTime  @default(now()) @db.Timestamp(6)
+  users      users?    @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model payment_transactions {
+  id                 BigInt             @id @default(autoincrement())
+  deposit_id         BigInt
+  transaction_type   transaction_type
+  amount             Decimal            @db.Decimal(12, 2)
+  provider           String?            @db.VarChar(100)
+  provider_reference String?            @unique @db.VarChar(200)
+  status             transaction_status @default(PENDING)
+  transaction_time   DateTime?          @db.Timestamp(6)
+  created_at         DateTime           @default(now()) @db.Timestamp(6)
+  deposits           deposits           @relation(fields: [deposit_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+model price_changes {
+  id                   BigInt           @id @default(autoincrement())
+  auction_vehicle_id   BigInt
+  changed_by_member_id BigInt
+  old_price            Decimal          @db.Decimal(12, 2)
+  new_price            Decimal          @db.Decimal(12, 2)
+  offer_number         Int
+  reason               String?
+  created_at           DateTime         @default(now()) @db.Timestamp(6)
+  auction_vehicles     auction_vehicles @relation(fields: [auction_vehicle_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  showroom_members     showroom_members @relation(fields: [changed_by_member_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+
+model sales {
+  id                    BigInt           @id @default(autoincrement())
+  auction_vehicle_id    BigInt           @unique
+  winning_bid_id        BigInt
+  buyer_user_id         BigInt
+  final_amount          Decimal          @db.Decimal(12, 2)
+  purchase_status       purchase_status  @default(PENDING)
+  won_at                DateTime         @default(now()) @db.Timestamp(6)
+  purchase_completed_at DateTime?        @db.Timestamp(6)
+
+  bids                  bids             @relation(fields: [winning_bid_id, auction_vehicle_id, buyer_user_id], references: [id, auction_vehicle_id, bidder_user_id], onDelete: NoAction, onUpdate: NoAction, map: "sale_winning_bid_matches_buyer_and_vehicle")
+  auction_vehicles      auction_vehicles @relation(fields: [auction_vehicle_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  users                 users             @relation(fields: [buyer_user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([winning_bid_id, auction_vehicle_id, buyer_user_id], map: "sales_winning_bid_relation_unique")
+  @@index([buyer_user_id], map: "idx_sales_buyer")
+}
+
+
+model showroom_documents {
+  id            BigInt    @id @default(autoincrement())
+  showroom_id   BigInt
+  document_type String    @db.VarChar(100)
+  document_url  String
+  uploaded_at   DateTime  @default(now()) @db.Timestamp(6)
+  verified      Boolean   @default(false)
+  verified_at   DateTime? @db.Timestamp(6)
+  showrooms     showrooms @relation(fields: [showroom_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+model showroom_members {
+  id             BigInt          @id @default(autoincrement())
+  showroom_id    BigInt
+  user_id        BigInt          @unique
+  role           member_role
+  status         member_status   @default(ACTIVE)
+  joined_at      DateTime        @default(now()) @db.Timestamp(6)
+  deactivated_at DateTime?       @db.Timestamp(6)
+  auction_staff  auction_staff[]
+  auctions       auctions[]
+  price_changes  price_changes[]
+  showrooms      showrooms       @relation(fields: [showroom_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  users          users           @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+model showrooms {
+  id                 BigInt               @id @default(autoincrement())
+  showroom_name      String               @db.VarChar(200)
+  owner_user_id      BigInt
+  phone              String               @db.VarChar(20)
+  email              String?              @db.VarChar(150)
+  address            String?
+  city               String?              @db.VarChar(100)
+  state              String?              @db.VarChar(100)
+  status             showroom_status      @default(PENDING)
+  approved_at        DateTime?            @db.Timestamp(6)
+  created_at         DateTime             @default(now()) @db.Timestamp(6)
+  updated_at         DateTime             @default(now()) @db.Timestamp(6)
+  activity_logs      activity_logs[]
+  auctions           auctions?
+  bank_accounts      bank_accounts?
+  showroom_documents showroom_documents[]
+  showroom_members   showroom_members[]
+  users              users                @relation(fields: [owner_user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  vehicles           vehicles[]
+}
+
+model users {
+  id               BigInt            @id @default(autoincrement())
+  full_name        String            @db.VarChar(150)
+  phone            String            @unique @db.VarChar(20)
+  email            String?           @unique @db.VarChar(150)
+  address          String?
+  user_type        user_type         @default(BUYER)
+  status           account_status    @default(ACTIVE)
+  created_at       DateTime          @default(now()) @db.Timestamp(6)
+  updated_at       DateTime          @default(now()) @db.Timestamp(6)
+  activity_logs    activity_logs[]
+  bank_accounts    bank_accounts?
+  bids             bids[]
+  deposits         deposits[]
+  notifications    notifications[]
+  otp_codes        otp_codes[]
+  sales            sales[]
+  showroom_members showroom_members?
+  showrooms        showrooms[]
+  watchlists       watchlists[]
+}
+
+model vehicle_images {
+  id         BigInt             @id @default(autoincrement())
+  vehicle_id BigInt
+  image_type vehicle_image_type
+  image_url  String
+  created_at DateTime           @default(now()) @db.Timestamp(6)
+  vehicles   vehicles           @relation(fields: [vehicle_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+model vehicles {
+  id                  BigInt             @id @default(autoincrement())
+  showroom_id         BigInt
+  registration_number String             @db.VarChar(50)
+  make                String             @db.VarChar(100)
+  model               String             @db.VarChar(100)
+  manufacturing_year  Int?
+  colour              String?            @db.VarChar(60)
+  owner_number        Int?
+  condition           vehicle_condition?
+  description         String?
+  created_at          DateTime           @default(now()) @db.Timestamp(6)
+  updated_at          DateTime           @default(now()) @db.Timestamp(6)
+  auction_vehicles    auction_vehicles[]
+  vehicle_images      vehicle_images[]
+  showrooms           showrooms          @relation(fields: [showroom_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([showroom_id, registration_number])
+  @@index([showroom_id], map: "idx_vehicles_showroom")
+}
+
+model watchlists {
+  id                 BigInt           @id @default(autoincrement())
+  buyer_user_id      BigInt
+  auction_vehicle_id BigInt
+  notify_me          Boolean          @default(true)
+  created_at         DateTime         @default(now()) @db.Timestamp(6)
+  auction_vehicles   auction_vehicles @relation(fields: [auction_vehicle_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  users              users            @relation(fields: [buyer_user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([buyer_user_id, auction_vehicle_id])
+}
+
+enum account_status {
+  ACTIVE
+  INACTIVE
+  SUSPENDED
+}
+
+enum auction_end_reason {
+  COMPLETED
+  MANUAL_END
+  EMERGENCY
+  OTHER
+}
+
+enum auction_status {
+  DRAFT
+  SCHEDULED
+  LIVE
+  ENDED
+  CANCELLED
+}
+
+enum auction_vehicle_status {
+  WAITING
+  CURRENT
+  SOLD
+  UNSOLD
+}
+
+enum deposit_payment_status {
+  PENDING
+  PAID
+  FAILED
+}
+
+enum member_role {
+  OWNER
+  MANAGER
+  SUB_MANAGER
+  ACCOUNT_STAFF
+  PRICING_STAFF
+  OTHER_STAFF
+}
+
+enum member_status {
+  ACTIVE
+  INACTIVE
+}
+
+enum notification_status {
+  PENDING
+  SENT
+  FAILED
+}
+
+enum notification_type {
+  WATCHLIST_UPCOMING
+  AUCTION_ENDED_EARLY
+  DEPOSIT_CONFIRMATION
+}
+
+enum purchase_status {
+  PENDING
+  COMPLETED
+  FORFEITED
+  CANCELLED
+}
+
+enum refund_status {
+  NOT_REQUIRED
+  PENDING
+  PROCESSING
+  REFUNDED
+  FORFEITED
+}
+
+enum showroom_status {
+  PENDING
+  APPROVED
+  REJECTED
+  SUSPENDED
+}
+
+enum transaction_status {
+  PENDING
+  SUCCESS
+  FAILED
+}
+
+enum transaction_type {
+  DEPOSIT
+  REFUND
+}
+
+enum user_type {
+  BUYER
+  STAFF
+  PLATFORM_ADMIN
+}
+
+enum vehicle_condition {
+  EXCELLENT
+  GOOD
+  FAIR
+  POOR
+}
+
+enum vehicle_image_type {
+  FRONT
+  ENGINE
+  BACK
+  SIDE
+  PAPERWORK_DETAILS
+}
