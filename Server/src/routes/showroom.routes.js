@@ -10,6 +10,7 @@ import {
   requireBuyer,
   requireStaff,
 } from "../middleware/auth.middleware.js";
+import staffRoutes from "./staff.routes.js";
 
 const router = Router();
 
@@ -19,5 +20,8 @@ router.get("/my-application", authenticate, getMyApplication);
 
 // Approved showroom operational route (blocks PENDING / REJECTED / SUSPENDED showrooms)
 router.get("/me", authenticate, requireStaff, requireApprovedShowroom, getMyApprovedShowroom);
+
+// Showroom staff management routes (/api/showrooms/staff/...)
+router.use("/staff", staffRoutes);
 
 export default router;

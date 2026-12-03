@@ -122,3 +122,12 @@ export function requireApprovedShowroom(req, _res, next) {
 
   return next();
 }
+
+/**
+ * Restricts showroom management routes to OWNER, MANAGER, or SUB_MANAGER.
+ */
+export const requireShowroomManager = authorize(
+  "OWNER",
+  "MANAGER",
+  "SUB_MANAGER"
+);
