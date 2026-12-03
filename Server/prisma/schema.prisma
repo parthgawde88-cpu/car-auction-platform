@@ -242,8 +242,12 @@ model showrooms {
   address            String?
   city               String?              @db.VarChar(100)
   state              String?              @db.VarChar(100)
+  pin_code           String?              @db.VarChar(10)
   status             showroom_status      @default(PENDING)
   approved_at        DateTime?            @db.Timestamp(6)
+  rejection_reason   String?
+  rejected_at        DateTime?            @db.Timestamp(6)
+  reviewed_at        DateTime?            @db.Timestamp(6)
   created_at         DateTime             @default(now()) @db.Timestamp(6)
   updated_at         DateTime             @default(now()) @db.Timestamp(6)
   activity_logs      activity_logs[]
