@@ -11,6 +11,7 @@ import {
   requireStaff,
 } from "../middleware/auth.middleware.js";
 import staffRoutes from "./staff.routes.js";
+import vehicleRoutes from "./vehicle.routes.js";
 
 const router = Router();
 
@@ -23,5 +24,8 @@ router.get("/me", authenticate, requireStaff, requireApprovedShowroom, getMyAppr
 
 // Showroom staff management routes (/api/showrooms/staff/...)
 router.use("/staff", staffRoutes);
+
+// Showroom vehicle management routes (/api/showrooms/vehicles/...)
+router.use("/vehicles", vehicleRoutes);
 
 export default router;
