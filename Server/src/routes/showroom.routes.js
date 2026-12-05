@@ -12,6 +12,7 @@ import {
 } from "../middleware/auth.middleware.js";
 import staffRoutes from "./staff.routes.js";
 import vehicleRoutes from "./vehicle.routes.js";
+import auctionRoutes from "./auction.routes.js";
 
 const router = Router();
 
@@ -27,5 +28,8 @@ router.use("/staff", staffRoutes);
 
 // Showroom vehicle management routes (/api/showrooms/vehicles/...)
 router.use("/vehicles", vehicleRoutes);
+
+// Showroom auction management routes (/api/showrooms/auctions/...)
+router.use("/auctions", auctionRoutes);
 
 export default router;
